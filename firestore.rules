@@ -1,0 +1,155 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function normalizedEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function emailKey(emailStr) {
+      return emailStr.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isOwner() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && normalizedEmail() == 'bhagawandresses5@gmail.com';
+    }
+
+    function isStaffAdmin() {
+      return isOwner() || (
+        isSignedIn()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/staff_emails/$(emailKey(request.auth.token.email)))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidPalette(p) {
+      return p is map
+        && p.keys().hasAll(['backdrop', 'fabric', 'accent'])
+        && p.keys().hasOnly(['backdrop', 'fabric', 'accent'])
+        && p.backdrop is string && p.backdrop.size() <= 20
+        && p.fabric is string && p.fabric.size() <= 20
+        && p.accent is string && p.accent.size() <= 20;
+    }
+
+    function isValidProduct(data, docId) {
+      return data.keys().hasAll([
+          'id', 'name', 'category', 'categorySlug', 'subCategory',
+          'description', 'fabric', 'fit', 'care', 'price',
+          'silhouette', 'atelierPalette', 'sizes', 'colors',
+          'inStock', 'stockCount', 'tags', 'popularityScore',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'category', 'categorySlug', 'subCategory',
+          'description', 'fabric', 'fit', 'care', 'price',
+          'originalPrice', 'discountPercent', 'primaryImage', 'galleryImages',
+          'silhouette', 'atelierPalette', 'sizes', 'colors',
+          'inStock', 'stockCount', 'tags', 'popularityScore',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == docId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.categorySlug in ['men', 'women', 'kids']
+        && data.subCategory is string && data.subCategory.size() >= 2 && data.subCategory.size() <= 50
+        && data.description is string && data.description.size() <= 800
+        && data.fabric is string && data.fabric.size() <= 100
+        && data.fit is string && data.fit.size() <= 80
+        && data.care is string && data.care.size() <= 120
+        && (data.price is int || data.price is float) && data.price > 0 && data.price <= 250000
+        && (!('originalPrice' in data) || ((data.originalPrice is int || data.originalPrice is float) && data.originalPrice >= data.price && data.originalPrice <= 500000))
+        && (!('discountPercent' in data) || ((data.discountPercent is int || data.discountPercent is float) && data.discountPercent >= 0 && data.discountPercent <= 95))
+        && (!('primaryImage' in data) || (data.primaryImage is string && data.primaryImage.size() <= 350000))
+        && (!('galleryImages' in data) || (data.galleryImages is list && data.galleryImages.size() <= 5 && (data.galleryImages.size() == 0 || (data.galleryImages[0] is string && data.galleryImages[0].size() <= 150000))))
+        && data.silhouette in ['formal-shirt', 'casual-shirt', 'formal-trousers', 'lehenga', 'dress', 'kids-frock']
+        && isValidPalette(data.atelierPalette)
+        && data.sizes is list && data.sizes.size() >= 1 && data.sizes.size() <= 12 && data.sizes[0] is string
+        && data.colors is list && data.colors.size() >= 1 && data.colors.size() <= 8 && data.colors[0] is map
+        && data.inStock is bool
+        && data.stockCount is int && data.stockCount >= 0 && data.stockCount <= 10000
+        && data.tags is list && data.tags.size() <= 4 && (data.tags.size() == 0 || data.tags[0] is string)
+        && data.popularityScore is int && data.popularityScore >= 0 && data.popularityScore <= 1000
+        && data.createdAt is string && data.createdAt.size() >= 4 && data.createdAt.size() <= 40
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStaffEmail(data, staffKey) {
+      return data.keys().hasAll(['email', 'label', 'addedByUid', 'createdAt'])
+        && data.keys().hasOnly(['email', 'label', 'addedByUid', 'createdAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && emailKey(data.email) == staffKey
+        && data.label is string && data.label.size() >= 2 && data.label.size() <= 60
+        && data.addedByUid is string && data.addedByUid == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    // --- Collection Rules ---
+    match /products/{productId} {
+      // Storefront catalog is intentionally public to browse (contains zero PII)
+      allow get: if isValidId(productId);
+      allow list: if true;
+
+      allow create: if isSignedIn()
+        && isValidId(productId)
+        && isValidProduct(incoming(), productId)
+        && isStaffAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(productId)
+        && isValidProduct(incoming(), productId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && isStaffAdmin();
+
+      allow delete: if isSignedIn()
+        && isValidId(productId)
+        && isStaffAdmin();
+    }
+
+    match /staff_emails/{staffKey} {
+      // Strictly isolated PII: owner can list/manage; signed-in user can only check their own sanitized email doc
+      allow get: if isSignedIn() && isValidId(staffKey) && (
+        isOwner() || (request.auth.token.email is string && staffKey == emailKey(request.auth.token.email))
+      );
+      allow list: if isOwner();
+
+      allow create: if isOwner()
+        && isValidId(staffKey)
+        && isValidStaffEmail(incoming(), staffKey);
+
+      allow update: if false;
+      allow delete: if isOwner() && isValidId(staffKey);
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+  }
+}

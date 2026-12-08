@@ -1,0 +1,200 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A dress or garment listing in the BHAGAWAN DRESSES storefront inventory.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document identifier matching alphanumeric-hyphen pattern.",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the dress or garment.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Display category label (e.g. Men's · Formal Shirts).",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "categorySlug": {
+          "type": "string",
+          "description": "Top-level storefront section slug.",
+          "enum": ["men", "women", "kids"]
+        },
+        "subCategory": {
+          "type": "string",
+          "description": "Garment sub-type (e.g. Formal Shirts, Baggy Shirts, Lehengas, Kids Frocks).",
+          "minLength": 2,
+          "maxLength": 50
+        },
+        "description": {
+          "type": "string",
+          "description": "Product description shown on quick view and product details.",
+          "maxLength": 800
+        },
+        "fabric": {
+          "type": "string",
+          "description": "Material composition.",
+          "maxLength": 100
+        },
+        "fit": {
+          "type": "string",
+          "description": "Garment cut and fit details.",
+          "maxLength": 80
+        },
+        "care": {
+          "type": "string",
+          "description": "Wash and care instructions.",
+          "maxLength": 120
+        },
+        "price": {
+          "type": "number",
+          "description": "Selling price in INR."
+        },
+        "originalPrice": {
+          "type": "number",
+          "description": "Optional MRP in INR prior to discount."
+        },
+        "discountPercent": {
+          "type": "number",
+          "description": "Optional percentage discount."
+        },
+        "primaryImage": {
+          "type": "string",
+          "description": "Cover asset URL or compact compressed WebP/JPEG data URL.",
+          "maxLength": 350000
+        },
+        "galleryImages": {
+          "type": "array",
+          "description": "Up to 5 compact compressed product photos or image URLs."
+        },
+        "silhouette": {
+          "type": "string",
+          "description": "Fallback vector silhouette type.",
+          "enum": [
+            "formal-shirt",
+            "casual-shirt",
+            "formal-trousers",
+            "lehenga",
+            "dress",
+            "kids-frock"
+          ]
+        },
+        "atelierPalette": {
+          "type": "object",
+          "description": "Fallback studio swatch palette."
+        },
+        "sizes": {
+          "type": "array",
+          "description": "Available sizes (up to 12)."
+        },
+        "colors": {
+          "type": "array",
+          "description": "Available color swatches (up to 8)."
+        },
+        "inStock": {
+          "type": "boolean",
+          "description": "Whether the product is available for purchase."
+        },
+        "stockCount": {
+          "type": "integer",
+          "description": "Remaining stock count."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Optional editorial tags (Best Seller / New Arrival)."
+        },
+        "popularityScore": {
+          "type": "integer",
+          "description": "Sort weight for featured ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Creation date string.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated timestamp of last modification."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "categorySlug",
+        "subCategory",
+        "description",
+        "fabric",
+        "fit",
+        "care",
+        "price",
+        "silhouette",
+        "atelierPalette",
+        "sizes",
+        "colors",
+        "inStock",
+        "stockCount",
+        "tags",
+        "popularityScore",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffEmail": {
+      "title": "StaffEmail",
+      "description": "Authorized shop member email entry granting access to the /admin inventory dashboard.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google email address of the authorized shop member.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "label": {
+          "type": "string",
+          "description": "Friendly name or role label (e.g. Shop Manager).",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "addedByUid": {
+          "type": "string",
+          "description": "UID of the owner who granted access.",
+          "minLength": 2,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated creation timestamp."
+        }
+      },
+      "required": ["email", "label", "addedByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": {
+        "$ref": "#/entities/Product"
+      },
+      "description": "Publicly readable product catalogue; writes strictly limited to verified shop admins."
+    },
+    "/staff_emails/{staffKey}": {
+      "schema": {
+        "$ref": "#/entities/StaffEmail"
+      },
+      "description": "Authorized shop staff allowlist keyed by sanitized lowercase email; strictly isolated from public reads."
+    }
+  }
+}
